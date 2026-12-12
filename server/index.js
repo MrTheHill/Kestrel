@@ -2,13 +2,14 @@ const express = require("express");
 require('dotenv').config();
 
 const kestrel = express();
-const port = process.env.PORT || 3000; //port of kestrel-server
+const port = process.env.PORT || 3000; //Listening port of kestrel server
 
 kestrel.use(express.json());
 
 kestrel.post("/api", (req, res) => {
-  res.send("Hello from Kestrel server!");
-  console.log('Request received from collector: ' + req.body.message);
+  console.log(`--- received ${req.body.length} entries`);
+  for (const log of req.body) console.log(`[${log.host}] ${log.unit}: ${log.message}`);
+  res.sendStatus(200);
 });
 
 kestrel.listen(port, () => {

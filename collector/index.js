@@ -1,4 +1,6 @@
 const axios = require('axios');
+const fs = require("fs");
+const path = require("path");
 const os = require("os")
 const { spawn } = require("child_process")
 const { createInterface } = require("readline")
@@ -11,8 +13,8 @@ const hostname = os.hostname();
 
 let journalProcess = null;
 let seenCursor = null;
-let committedCursor = null;
 let batch = [];
+let sending = false;
 
 function convert(entry){
   return {
@@ -52,5 +54,36 @@ function getCursor() {
   catch { return null; }
 }
 
+function saveCursor(cursor) {
+  fs.writeFileSync(cursorFile + ".tmp", cursor);
+  fs.renameSync(cursorFile + ".tmp", cursorFile);
+}
 
-getJournal()
+async function sendBatch() {
+  if (sending == true || batch.length == 0) return;
+  sending = true;
+
+  try {
+    while (batch.length > 0) {
+      const toSend = batch.splice(0, 500);
+      try {
+        await axios.post(url, toSend, {
+          headers: { Authorization: "Bearer " + token },
+          timeout: 30000
+        });
+      } catch (err) {
+        console.error(err.message);
+        batch.unshift(...toSend);
+        return;
+      }
+
+      saveCursor(toSend[toSend.length - 1].id);
+    }
+  } finally {
+    sending = false;
+  }
+}
+
+fs.mkdirSync(path.dirname(cursorFile), { recursive: true });
+getJournal();
+setInterval(sendBatch, 10000);
